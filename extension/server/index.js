@@ -15,7 +15,7 @@
 const readline = require('readline');
 
 const SERVER_NAME = 'korean-research';
-const SERVER_VERSION = '1.1.0';
+const SERVER_VERSION = '1.2.0';
 const PROTOCOL_VERSION = '2024-11-05';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const KCI_BASE = 'https://open.kci.go.kr/po/openapi/openApiSearch.kci';
@@ -264,6 +264,34 @@ async function openAlex(query, year_from, year_to, sort, limit, page) {
   });
   return { total: (data.meta || {}).count, returned: items.length, items };
 }
+async function crossref(query, year_from, year_to, limit, page) {
+  const n = clamp(limit, 1, 100, 20);
+  const p = { 'query.bibliographic': query, rows: n, offset: (clamp(page, 1, 1000, 1) - 1) * n,
+    select: 'DOI,title,author,issued,container-title,is-referenced-by-count,abstract,type' };
+  const flt = [];
+  if (year_from) flt.push('from-pub-date:' + parseInt(year_from, 10));
+  if (year_to) flt.push('until-pub-date:' + parseInt(year_to, 10));
+  if (flt.length) p.filter = flt.join(',');
+  const data = JSON.parse(await httpGet('https://api.crossref.org/works?' + qs(p)));
+  const msg = data.message || {};
+  const items = (msg.items || []).map((w) => {
+    const parts = (((w.issued || {})['date-parts']) || [[null]])[0] || [];
+    const doi = w.DOI || '';
+    return {
+      source: 'Crossref',
+      title: stripTags((w.title || [''])[0]),
+      authors: (w.author || []).map((a) => [a.given, a.family].filter(Boolean).join(' ')).slice(0, 8),
+      year: parts[0] || null,
+      venue: (w['container-title'] || [''])[0],
+      type: w.type,
+      citations: w['is-referenced-by-count'],
+      abstract: clip(stripTags(w.abstract || '')),
+      doi,
+      url: doi ? 'https://doi.org/' + doi : '',
+    };
+  });
+  return { total: msg['total-results'], returned: items.length, items };
+}
 async function scholarSerpApi(query, year_from, year_to, limit, page) {
   const n = clamp(limit, 1, 20, 20);
   const p = { engine: 'google_scholar', q: query, api_key: env('SERPAPI_KEY'), hl: 'ko', num: n, start: (clamp(page, 1, 100, 1) - 1) * n, as_ylo: year_from, as_yhi: year_to };
@@ -287,10 +315,16 @@ async function scholarSearch({ query, year_from, year_to, sort = 'relevance', li
     try { const r = await scholarSerpApi(query, year_from, year_to, limit, page); return Object.assign(r, { source: 'GoogleScholar(SerpAPI)', query, scholar_link: gsLink }); }
     catch (e) { notes.push('SerpAPI 실패: ' + e.message); }
   } else {
-    notes.push('Google Scholar는 자동 검색을 허용하지 않아 OpenAlex로 찾았습니다. scholar_link로 직접 확인할 수 있습니다.');
+    notes.push('Google Scholar는 자동 검색을 허용하지 않아 무료 학술 DB(OpenAlex, 막히면 Crossref)로 찾았습니다. scholar_link로 직접 확인할 수 있습니다.');
   }
-  const r = await openAlex(query, year_from, year_to, sort, limit, page);
-  return Object.assign(r, { source: 'OpenAlex(Google Scholar 대체)', query, scholar_link: gsLink, notes });
+  try {
+    const r = await openAlex(query, year_from, year_to, sort, limit, page);
+    return Object.assign(r, { source: 'OpenAlex(Google Scholar 대체)', query, scholar_link: gsLink, notes });
+  } catch (e) {
+    notes.push('OpenAlex 실패(' + e.message.slice(0, 80) + '). 무료 사용량이 다 찼다면 OPENALEX_API_KEY(무료)를 넣으세요. Crossref로 대체했습니다.');
+  }
+  const r = await crossref(query, year_from, year_to, limit, page);
+  return Object.assign(r, { source: 'Crossref(Google Scholar 대체)', query, scholar_link: gsLink, notes });
 }
 
 // ------------------------------------------------------------ 통합 검색
