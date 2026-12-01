@@ -3,8 +3,10 @@
 Claude에게 **"○○ 선행연구 찾아서 정리해줘"** 한마디로 국내외 선행연구를 찾고 표로 정리하게 해 주는 도구입니다.
 KCI(한국학술지인용색인), RISS(학위논문·국내학술논문), 해외 논문(OpenAlex, 선택적으로 Google Scholar)을 한 번에 검색합니다.
 
-- `research_mcp.py`: Claude가 직접 검색하게 해 주는 MCP 서버. 파이썬 표준 라이브러리만 써서 **추가 설치가 필요 없습니다** (macOS 기본 `/usr/bin/python3`로 작동).
-- `skill/korean-lit-review/SKILL.md`: 검색 → 고르기 → 참고문헌 따라가기 → 정리 순서를 Claude에게 알려 주는 스킬
+- `korean-research.mcpb`: **Claude Desktop 확장 파일. 더블클릭하면 설치됩니다** (Claude에 내장된 Node.js로 실행, 따로 설치할 것 없음)
+- `extension/`: 위 확장의 소스 (`manifest.json`, `server/index.js`)
+- `research_mcp.py`: 같은 기능의 파이썬 버전 (Claude Code나 다른 MCP 클라이언트용, 표준 라이브러리만 사용)
+- `skill/korean-lit-review/SKILL.md`, `korean-lit-review.zip`: 검색 → 고르기 → 참고문헌 따라가기 → 정리 순서를 Claude에게 알려 주는 스킬
 
 ---
 
@@ -60,45 +62,49 @@ KCI(한국학술지인용색인), RISS(학위논문·국내학술논문), 해외
 
 RISS와 해외 검색(OpenAlex)은 **키 없이** 작동합니다.
 
-### 2. 내려받기
+### 2. Claude Desktop에 설치 (가장 쉬운 방법)
 
+1. 이 저장소에서 [`korean-research.mcpb`](korean-research.mcpb)를 내려받습니다 (파일 클릭 → 오른쪽 위 다운로드 버튼).
+2. 내려받은 파일을 **더블클릭** → Claude Desktop에 설치 창이 뜨면 **Install(설치)**.
+3. 설정 칸에 **KCI API 키**를 넣고 저장합니다. (SerpAPI 키, OpenAlex 이메일은 비워 둬도 됩니다)
+4. 새 대화를 열고 도구 목록에 `korean-research`가 보이면 끝입니다.
+
+> 더블클릭이 안 되면: Claude Desktop → 설정 → Extensions(확장) → Advanced settings → **Install Extension…** 에서 파일을 고르세요.
+
+### 3. (다른 방법) 직접 설정 파일로 연결
+
+먼저 내려받기:
 ```bash
 git clone https://github.com/wantateofficial/korean-lit-review-skill.git ~/Documents/korean-lit-review-skill
 ```
-또는 GitHub의 **Code → Download ZIP**으로 받아 `~/Documents/korean-lit-review-skill`에 풀어 주세요.
 
-### 3. 잘 되는지 터미널에서 확인
-
-```bash
-KCI_API_KEY=발급받은키 /usr/bin/python3 ~/Documents/korean-lit-review-skill/research_mcp.py --test "신어 형성" "Korean neologism"
-```
-KCI·RISS·OpenAlex 결과가 함께 나오면 정상입니다. (RISS 규칙 때문에 10~20초쯤 걸립니다)
-
-### 4-A. Claude Desktop에 연결
-
-1. Claude Desktop → 설정(Settings) → 개발자(Developer) → **Edit Config**
-2. `claude_desktop_config.json`에 아래를 넣고 저장 (이미 `mcpServers`가 있으면 `"korean-research": {...}`만 추가)
-
+**Claude Desktop 설정 파일로 연결** (Node.js가 설치돼 있을 때): 설정 → 개발자 → Edit Config에 추가
 ```json
 {
   "mcpServers": {
     "korean-research": {
-      "command": "/usr/bin/python3",
-      "args": ["/Users/내맥아이디/Documents/korean-lit-review-skill/research_mcp.py"],
-      "env": {
-        "KCI_API_KEY": "발급받은키"
-      }
+      "command": "node",
+      "args": ["/Users/내맥아이디/Documents/korean-lit-review-skill/extension/server/index.js"],
+      "env": { "KCI_API_KEY": "발급받은키" }
     }
   }
 }
 ```
-3. Claude Desktop을 완전히 종료(Cmd+Q) 후 다시 실행. 도구 목록에 `korean-research`가 보이면 성공입니다.
 
-### 4-B. Claude Code(터미널)에 연결
+### 4. Claude Code(터미널)에 연결
 
 ```bash
-claude mcp add korean-research -s user -e KCI_API_KEY=발급받은키 -- /usr/bin/python3 ~/Documents/korean-lit-review-skill/research_mcp.py
+# Node.js 버전
+claude mcp add korean-research -s user -e KCI_API_KEY=발급받은키 -- node ~/Documents/korean-lit-review-skill/extension/server/index.js
+# 또는 파이썬 버전
+claude mcp add korean-research -s user -e KCI_API_KEY=발급받은키 -- python3 ~/Documents/korean-lit-review-skill/research_mcp.py
 ```
+
+터미널에서 바로 테스트:
+```bash
+KCI_API_KEY=발급받은키 node ~/Documents/korean-lit-review-skill/extension/server/index.js --test "신어 형성" "Korean neologism"
+```
+KCI·RISS·OpenAlex 결과가 함께 나오면 정상입니다. (RISS 규칙 때문에 10~20초쯤 걸립니다)
 
 ### 5. 스킬 넣기
 

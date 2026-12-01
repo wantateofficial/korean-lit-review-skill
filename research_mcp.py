@@ -66,6 +66,12 @@ def norm_title(t):
     return re.sub(r"[\W_]+", "", (t or "").lower())
 
 
+def dedup_key(t):
+    main = re.split(r"\s*[:―–]\s*|\s+-\s*|\s*-\s+", t or "")[0]
+    k = norm_title(main)
+    return k if len(k) >= 8 else norm_title(t)
+
+
 def year_ok(y, y_from, y_to):
     try:
         y = int(str(y)[:4])
@@ -405,7 +411,7 @@ def search_all(query, query_en=None, year_from=None, year_to=None, per_source=15
         for it in items:
             if not year_ok(it.get("year"), year_from, year_to):
                 continue
-            k = norm_title(it.get("title"))
+            k = dedup_key(it.get("title"))
             if not k:
                 continue
             if k in seen:
