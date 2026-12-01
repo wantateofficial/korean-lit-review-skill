@@ -1,7 +1,11 @@
-# 논문 선행연구용 스킬 (KCI · RISS · 해외 논문 통합 검색)
+# 논문 선행연구용 스킬 (for Mac)
+
+> 이 저장소는 **macOS용**입니다. Windows 사용자는 → [korean-lit-review-skill-windows (for Windows)](https://github.com/wantateofficial/korean-lit-review-skill-windows) 를 쓰세요. (Windows는 Python 설치가 필수입니다)
+
+KCI · RISS · 해외 논문 통합 검색
 
 Claude에게 **"○○ 선행연구 찾아서 정리해줘"** 한마디로 국내외 선행연구를 찾고 표로 정리하게 해 주는 도구입니다.
-KCI(한국학술지인용색인), RISS(학위논문·국내학술논문), 해외 논문(OpenAlex, 선택적으로 Google Scholar)을 한 번에 검색합니다.
+KCI(한국학술지인용색인), RISS(학위논문·국내학술논문), 해외 논문(OpenAlex·Crossref, 선택적으로 Google Scholar)을 한 번에 검색합니다.
 
 - `korean-research.mcpb`: **Claude Desktop 확장 파일. 더블클릭하면 설치됩니다** (Claude에 내장된 Node.js로 실행, 따로 설치할 것 없음)
 - `extension/`: 위 확장의 소스 (`manifest.json`, `server/index.js`)
@@ -38,12 +42,12 @@ KCI(한국학술지인용색인), RISS(학위논문·국내학술논문), 해외
 | `kci_search` | KCI 논문 검색 (초록, KCI 피인용 수, 학술지, 링크) |
 | `kci_article_detail` | KCI 논문 상세: 전체 초록, 키워드, 참고문헌 목록 |
 | `riss_search` | RISS 학위논문(석·박사)·국내학술논문 검색 |
-| `scholar_search` | 해외 논문 검색 (기본 OpenAlex, SerpAPI 키가 있으면 Google Scholar) |
+| `scholar_search` | 해외 논문 검색 (OpenAlex → 막히면 Crossref, SerpAPI 키가 있으면 Google Scholar) |
 
 ### 할 수 없는 것
 
 - 논문 **원문(PDF)** 은 가져오지 않습니다. 서지 정보와 초록까지만 가져오고, 원문은 KCI·RISS에서 직접 받아야 합니다.
-- Google Scholar는 자동 검색을 허용하지 않아서 기본으로는 쓰지 않습니다. 대신 OpenAlex(무료, 약 2억 5천만 편)에서 찾고, Google Scholar 검색 링크를 함께 줍니다.
+- Google Scholar는 자동 검색을 허용하지 않아서 기본으로는 쓰지 않습니다. 대신 OpenAlex(무료, 약 2억 5천만 편)에서 찾고, OpenAlex 무료 사용량이 다 차면 Crossref로 대체하며, Google Scholar 검색 링크를 함께 줍니다.
 - RISS 논문은 피인용 수가 나오지 않습니다.
 
 ---
@@ -126,9 +130,13 @@ KCI·RISS·OpenAlex 결과가 함께 나오면 정상입니다. (RISS 규칙 때
 |---|---|---|
 | `KCI_API_KEY` | 필수 | KCI Open API 인증키 |
 | `SERPAPI_KEY` | 선택 | 넣으면 해외 검색에 Google Scholar 결과를 씀 (무료 한도를 넘으면 유료) |
-| `OPENALEX_API_KEY` | 선택 | OpenAlex 무료 키 (많이 검색할 때) |
+| `OPENALEX_API_KEY` | 선택 | OpenAlex 무료 키. 키 없이는 같은 인터넷을 쓰는 사람들과 하루 무료 사용량을 나눠 써서 금방 막힐 수 있습니다 (막히면 Crossref로 대체) |
 | `OPENALEX_MAILTO` | 선택 | OpenAlex에 알릴 연락 이메일 |
 | `RISS_MIN_INTERVAL` | 선택 | RISS 요청 간격(초). 기본 10 (riss.kr robots.txt의 Crawl-delay) |
+
+## 왜 검색이 10~20초 걸리나요?
+
+RISS가 robots.txt로 **요청 사이 10초 간격**(Crawl-delay 10)을 요구해서, 학위논문과 국내학술논문을 차례로 가져오는 데 최소 10초가 걸립니다. KCI와 해외 검색은 그동안 동시에 진행됩니다. RISS 서버에 부담을 주지 않기 위한 것이니 간격을 줄이지 않는 것을 권합니다.
 
 ## 꼭 지켜 주세요
 

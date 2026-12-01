@@ -24,7 +24,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 SERVER_NAME = "korean-research"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.2.0"
 PROTOCOL_VERSION = "2024-11-05"
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -315,6 +315,38 @@ def _openalex(query, year_from, year_to, sort, limit, page):
     return {"total": (data.get("meta") or {}).get("count"), "returned": len(items), "items": items}
 
 
+def _crossref(query, year_from, year_to, limit, page):
+    n = max(1, min(int(limit), 100))
+    p = {"query.bibliographic": query, "rows": n, "offset": (int(page) - 1) * n,
+         "select": "DOI,title,author,issued,container-title,is-referenced-by-count,abstract,type"}
+    flt = []
+    if year_from:
+        flt.append("from-pub-date:%d" % int(year_from))
+    if year_to:
+        flt.append("until-pub-date:%d" % int(year_to))
+    if flt:
+        p["filter"] = ",".join(flt)
+    data = json.loads(http_get("https://api.crossref.org/works?" + urllib.parse.urlencode(p)))
+    msg = data.get("message") or {}
+    items = []
+    for w in msg.get("items", []):
+        parts = ((w.get("issued") or {}).get("date-parts") or [[None]])[0]
+        doi = w.get("DOI") or ""
+        items.append({
+            "source": "Crossref",
+            "title": strip_tags((w.get("title") or [""])[0]),
+            "authors": [" ".join(x for x in [a.get("given"), a.get("family")] if x) for a in (w.get("author") or [])][:8],
+            "year": parts[0] if parts else None,
+            "venue": (w.get("container-title") or [""])[0],
+            "type": w.get("type"),
+            "citations": w.get("is-referenced-by-count"),
+            "abstract": clip(strip_tags(w.get("abstract") or "")),
+            "doi": doi,
+            "url": "https://doi.org/" + doi if doi else "",
+        })
+    return {"total": msg.get("total-results"), "returned": len(items), "items": items}
+
+
 def _scholar_serpapi(query, year_from, year_to, limit, page):
     p = {"engine": "google_scholar", "q": query, "api_key": os.environ["SERPAPI_KEY"], "hl": "ko",
          "num": max(1, min(int(limit), 20)), "start": (int(page) - 1) * max(1, min(int(limit), 20))}
@@ -395,9 +427,15 @@ def scholar_search(query, year_from=None, year_to=None, sort="relevance", limit=
         except Exception as e:  # noqa
             notes.append("Google Scholar 접속 실패(%s), OpenAlex로 대체했습니다." % e)
     elif not os.environ.get("SERPAPI_KEY"):
-        notes.append("Google Scholar는 자동 검색을 허용하지 않아 OpenAlex로 찾았습니다. scholar_link로 직접 확인할 수 있습니다.")
-    r = _openalex(query, year_from, year_to, sort, limit, page)
-    r.update({"source": "OpenAlex(Google Scholar 대체)", "query": query, "scholar_link": gs_link, "notes": notes})
+        notes.append("Google Scholar는 자동 검색을 허용하지 않아 무료 학술 DB(OpenAlex, 막히면 Crossref)로 찾았습니다. scholar_link로 직접 확인할 수 있습니다.")
+    try:
+        r = _openalex(query, year_from, year_to, sort, limit, page)
+        r.update({"source": "OpenAlex(Google Scholar 대체)", "query": query, "scholar_link": gs_link, "notes": notes})
+        return r
+    except Exception as e:  # noqa
+        notes.append("OpenAlex 실패(%s). 무료 사용량이 다 찼다면 OPENALEX_API_KEY(무료)를 넣으세요. Crossref로 대체했습니다." % e)
+    r = _crossref(query, year_from, year_to, limit, page)
+    r.update({"source": "Crossref(Google Scholar 대체)", "query": query, "scholar_link": gs_link, "notes": notes})
     return r
 
 
@@ -558,10 +596,58 @@ def handle(req):
         send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "Method not found: %s" % method}})
 
 
+def _force_utf8_stdio():
+    # Windows는 파이프 입출력 기본 인코딩이 cp949라 한글 JSON이 깨질 수 있어 UTF-8로 고정
+    for name in ("stdin", "stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:  # noqa
+                pass
+
+
 def main():
-    # 터미널에서 빠른 테스트: python3 research_mcp.py --test "신어"
-    if len(sys.argv) >= 3 and sys.argv[1] == "--test":
-        r = search_all(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None, per_source=5)
+    _force_utf8_stdio()
+    # 설치 점검: python research_mcp.py --check
+    if len(sys.argv) >= 2 and sys.argv[1] == "--check":
+        ok = True
+        print("Python %s" % sys.version.split()[0])
+        if sys.version_info < (3, 9):
+            print("[실패] Python 3.9 이상이 필요합니다.")
+            ok = False
+        try:
+            r = kci_search("신어", limit=1)
+            print("[성공] KCI 연결 (검색 결과 %d건)" % r["total"])
+        except Exception as e:  # noqa
+            print("[실패] KCI: %s" % e)
+            ok = False
+        try:
+            r = _openalex("Korean neologism", None, None, "relevance", 1, 1)
+            print("[성공] OpenAlex 연결 (검색 결과 %s건)" % r["total"])
+        except Exception as e:  # noqa
+            print("[주의] OpenAlex: %s (무료 사용량 초과일 수 있음. 해외 검색은 Crossref로 대체됩니다)" % e)
+            try:
+                r = _crossref("Korean neologism", None, None, 1, 1)
+                print("[성공] Crossref 연결 (검색 결과 %s건)" % r["total"])
+            except Exception as e2:  # noqa
+                print("[실패] Crossref: %s" % e2)
+                ok = False
+        sys.exit(0 if ok else 1)
+    # 단발 호출: python research_mcp.py --call kci_search '{"query":"신어"}'
+    if len(sys.argv) >= 3 and sys.argv[1] == "--call":
+        fn = DISPATCH.get(sys.argv[2])
+        if not fn:
+            print("알 수 없는 도구: %s (가능: %s)" % (sys.argv[2], ", ".join(DISPATCH)), file=sys.stderr)
+            sys.exit(2)
+        args = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
+        print(json.dumps(fn(args), ensure_ascii=False, indent=1))
+        return
+    # 터미널에서 빠른 테스트: python3 research_mcp.py --test "신어" (검색어 없으면 기본 예시)
+    if len(sys.argv) >= 2 and sys.argv[1] == "--test":
+        q = sys.argv[2] if len(sys.argv) > 2 else "신어 형성"
+        q_en = sys.argv[3] if len(sys.argv) > 3 else ("Korean neologism" if len(sys.argv) <= 2 else None)
+        r = search_all(q, q_en, per_source=5)
         print(json.dumps(r["summary"], ensure_ascii=False, indent=1))
         for it in r["items"][:15]:
             print("-", it["source"], it.get("year"), it["title"][:70])
