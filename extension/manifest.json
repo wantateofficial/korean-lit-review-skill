@@ -2,34 +2,65 @@
   "manifest_version": "0.3",
   "name": "korean-research",
   "display_name": "논문 선행연구 검색 (KCI·RISS·해외)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "KCI, RISS(학위·국내학술논문), 해외 논문(OpenAlex)을 한 번에 검색하는 선행연구 도구",
-  "long_description": "Claude가 KCI(한국학술지인용색인), RISS(석·박사 학위논문, 국내학술논문), 해외 논문(OpenAlex, 선택적으로 Google Scholar)을 직접 검색하고, 핵심 논문의 참고문헌을 따라가며 선행연구를 정리할 수 있게 해 줍니다. KCI Open API 키가 필요합니다.",
-  "author": { "name": "wantateofficial", "url": "https://github.com/wantateofficial" },
-  "repository": { "type": "git", "url": "https://github.com/wantateofficial/korean-lit-review-skill.git" },
+  "long_description": "Claude가 KCI(한국학술지인용색인), RISS(석·박사 학위논문, 국내학술논문), 해외 논문(OpenAlex·Crossref, 선택적으로 Google Scholar)을 직접 검색하고, 핵심 논문의 참고문헌을 따라가며 선행연구를 정리할 수 있게 해 줍니다. KCI Open API 키가 필요합니다.",
+  "author": {
+    "name": "wantateofficial",
+    "url": "https://github.com/wantateofficial"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wantateofficial/korean-lit-review-skill.git"
+  },
   "homepage": "https://github.com/wantateofficial/korean-lit-review-skill",
   "support": "https://github.com/wantateofficial/korean-lit-review-skill/issues",
   "license": "MIT",
-  "keywords": ["선행연구", "KCI", "RISS", "OpenAlex", "literature review", "korean"],
+  "keywords": [
+    "선행연구",
+    "KCI",
+    "RISS",
+    "OpenAlex",
+    "literature review",
+    "korean"
+  ],
   "server": {
     "type": "node",
     "entry_point": "server/index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/server/index.js"],
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
       "env": {
         "KCI_API_KEY": "${user_config.kci_api_key}",
         "SERPAPI_KEY": "${user_config.serpapi_key}",
-        "OPENALEX_MAILTO": "${user_config.openalex_mailto}"
+        "OPENALEX_MAILTO": "${user_config.openalex_mailto}",
+        "OPENALEX_API_KEY": "${user_config.openalex_api_key}"
       }
     }
   },
   "tools": [
-    { "name": "search_all", "description": "KCI + RISS + 해외 논문 통합 검색 (중복 제거)" },
-    { "name": "kci_search", "description": "KCI 논문 검색 (초록, 피인용 수)" },
-    { "name": "kci_article_detail", "description": "KCI 논문 상세: 초록, 키워드, 참고문헌" },
-    { "name": "riss_search", "description": "RISS 학위논문·국내학술논문 검색" },
-    { "name": "scholar_search", "description": "해외 논문 검색 (OpenAlex, 선택: Google Scholar)" }
+    {
+      "name": "search_all",
+      "description": "KCI + RISS + 해외 논문 통합 검색 (중복 제거)"
+    },
+    {
+      "name": "kci_search",
+      "description": "KCI 논문 검색 (초록, 피인용 수)"
+    },
+    {
+      "name": "kci_article_detail",
+      "description": "KCI 논문 상세: 초록, 키워드, 참고문헌"
+    },
+    {
+      "name": "riss_search",
+      "description": "RISS 학위논문·국내학술논문 검색"
+    },
+    {
+      "name": "scholar_search",
+      "description": "해외 논문 검색 (OpenAlex → 막히면 Crossref, 선택: Google Scholar)"
+    }
   ],
   "user_config": {
     "kci_api_key": {
@@ -47,6 +78,14 @@
       "required": false,
       "default": ""
     },
+    "openalex_api_key": {
+      "type": "string",
+      "title": "OpenAlex API 키 (선택, 무료)",
+      "description": "해외 검색을 많이 하면 openalex.org/settings/api 에서 무료 키를 받아 넣으세요. 없으면 공용 사용량이 다 찼을 때 Crossref로 대체됩니다.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
     "openalex_mailto": {
       "type": "string",
       "title": "OpenAlex 연락 이메일 (선택)",
@@ -56,8 +95,14 @@
     }
   },
   "compatibility": {
-    "platforms": ["darwin", "win32", "linux"],
-    "runtimes": { "node": ">=18.0.0" }
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
   },
   "privacy_policies": [
     "https://www.kci.go.kr/kciportal/po/member/privacyPolicy.kci",
